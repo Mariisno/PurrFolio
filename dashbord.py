@@ -70,7 +70,16 @@ class Dashbordbehandler(BaseHTTPRequestHandler):
     server_version = "PurrFolio"
     buffer = None
 
+    def _er_lokal(self):
+        """Svarer bare når adressen i nettleseren er denne maskinen, ikke et annet navn som peker hit."""
+        vert = self.headers.get("Host", "").rsplit(":", 1)[0]
+        return vert in ("127.0.0.1", "localhost")
+
     def do_GET(self):
+        if not self._er_lokal():
+            self._send_json(403, {"feil": "Åpne dashbordet på http://127.0.0.1."})
+            return
+
         rute = self.path.split("?")[0]
 
         if rute == "/api/portefolje":

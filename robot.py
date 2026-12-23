@@ -1,4 +1,6 @@
 import os
+import sys
+
 import requests
 from google import genai
 
@@ -7,6 +9,19 @@ from markeder import hent_firi_kryptoer
 # Henter hemmelighetene trygt fra GitHubs system
 DISCORD_WEBHOOK = os.environ.get("DISCORD_WEBHOOK")
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+
+# Discord avviser meldinger som er lengre enn dette
+MAKS_LENGDE_DISCORD = 2000
+
+def send_til_discord(tekst):
+    """Sender teksten til Discord. Avslutter med feilkode hvis den ikke kom fram."""
+    try:
+        svar = requests.post(DISCORD_WEBHOOK, json={"content": tekst[:MAKS_LENGDE_DISCORD]}, timeout=30)
+        feil = None if svar.ok else f"status {svar.status_code}"
+    except requests.RequestException as e:
+        feil = type(e).__name__
+    if feil:
+        sys.exit(f"❌ Fikk ikke sendt til Discord ({feil}).")
 
 def kjor_robot():
     print("Starter PurrFolio robot...")
@@ -53,7 +68,7 @@ def kjor_robot():
         )
         ai_svar = respons.text
     except Exception as e:
-        ai_svar = f"Kunne ikke hente AI-analyse. Feilmelding: {e}"
+        ai_svar = f"Kunne ikke hente AI-analyse ({type(e).__name__})."
 
     # Forbered kompakt visning for Discord (én linje per mynt)
     krypto_visning = ""
@@ -68,16 +83,14 @@ def kjor_robot():
     else:
         krypto_visning = "Ingen data tilgjengelig."
 
-    discord_melding = {
-        "content": (
-            f"🐱 **PurrFolio – Krypto oppdatering**\n\n"
-            f"₿ **Markedsdata:**\n{krypto_visning}\n"
-            f"🧠 **AI-anbefalinger:**\n{ai_svar}"
-        )
-    }
+    discord_melding = (
+        f"🐱 **PurrFolio – Krypto oppdatering**\n\n"
+        f"₿ **Markedsdata:**\n{krypto_visning}\n"
+        f"🧠 **AI-anbefalinger:**\n{ai_svar}"
+    )
 
     print("Sender til Discord...")
-    requests.post(DISCORD_WEBHOOK, json=discord_melding)
+    send_til_discord(discord_melding)
     print("✅ Suksess!")
 
 if __name__ == "__main__":
