@@ -71,7 +71,7 @@ def les_portefolje(sti=STANDARD_FIL):
                 "antall": antall,
                 "snittpris": snittpris,
                 # Firi handler alt i NOK; Yahoo-instrumenter kan handles i annen valuta
-                "valuta": str(rad.get("valuta") or ("NOK" if kilde == "firi" else "")).upper(),
+                "valuta": markeder.normaliser_valuta(rad.get("valuta") or ("NOK" if kilde == "firi" else "")),
             }
         )
 
@@ -91,6 +91,17 @@ def _hent_kurser(beholdninger):
     return kryptoer, aksjer
 
 
+def _finn_valutaer(beholdning, rådata):
+    """Gir valutaen kursen er oppgitt i, og valutaen snittprisen er oppgitt i.
+
+    Kursen følger alltid kilden. Står det en annen valuta i porteføljefilen, gjelder den snittprisen.
+    """
+    if beholdning["kilde"] == "firi":
+        return "NOK", beholdning["valuta"]
+    kursvaluta = rådata.get("valuta") or beholdning["valuta"] or "USD"
+    return kursvaluta, beholdning["valuta"] or kursvaluta
+
+
 def beregn_portefolje(beholdninger):
     """Priser hele porteføljen og regner ut verdi, gevinst og fordeling.
 
@@ -101,10 +112,9 @@ def beregn_portefolje(beholdninger):
     # Finn hvilke valutaer vi trenger vekslingskurs for
     valutaer = set()
     for beholdning in beholdninger:
-        if beholdning["kilde"] == "firi":
-            continue
-        kurs = aksjer.get(beholdning["symbol"], {})
-        valutaer.add(beholdning["valuta"] or kurs.get("valuta") or "NOK")
+        kilde = kryptoer if beholdning["kilde"] == "firi" else aksjer
+        if beholdning["symbol"] in kilde:
+            valutaer.update(_finn_valutaer(beholdning, kilde[beholdning["symbol"]]))
     valutakurser = markeder.hent_valutakurser(valutaer) if valutaer else {"NOK": 1.0}
 
     posisjoner = []
@@ -117,12 +127,26 @@ def beregn_portefolje(beholdninger):
             else aksjer.get(beholdning["symbol"])
         )
 
+        # Uten kurs eller vekslingskurs kan vi ikke regne om til kroner, og et gjettet tall ville ødelagt totalen
+        mangler = None
         if not rådata:
-            advarsler.append(f"Fant ingen kurs for {beholdning['symbol']} — den er utelatt fra totalen.")
+            mangler = f"Fant ingen kurs for {beholdning['symbol']} — den er utelatt fra totalen."
+            snittvaluta = beholdning["valuta"] or "NOK"
+        else:
+            valuta, snittvaluta = _finn_valutaer(beholdning, rådata)
+            valutakurs = markeder.kurs_til_nok(valuta, valutakurser)
+            snittkurs = markeder.kurs_til_nok(snittvaluta, valutakurser)
+            if not valutakurs or not snittkurs:
+                valuta_uten_kurs = snittvaluta if valutakurs else valuta
+                mangler = f"Fant ingen vekslingskurs for {valuta_uten_kurs} — {beholdning['symbol']} er utelatt fra totalen."
+
+        if mangler:
+            advarsler.append(mangler)
             posisjon.update(
                 {
                     "pris": None,
-                    "valuta": beholdning["valuta"] or "NOK",
+                    "valuta": snittvaluta,
+                    "snittvaluta": snittvaluta,
                     "valutakurs": None,
                     "verdi_nok": None,
                     "kostpris_nok": None,
@@ -137,16 +161,10 @@ def beregn_portefolje(beholdninger):
             posisjoner.append(posisjon)
             continue
 
-        valuta = beholdning["valuta"] or rådata.get("valuta") or "NOK"
-        valutakurs = valutakurser.get(valuta)
-        if not valutakurs:
-            advarsler.append(f"Fant ingen vekslingskurs for {valuta} — bruker 1,00 mot NOK for {beholdning['symbol']}.")
-            valutakurs = 1.0
-
         pris = float(rådata["pris"])
         endring24h = float(rådata.get("endring24h") or 0.0)
         verdi_nok = pris * beholdning["antall"] * valutakurs
-        kostpris_nok = beholdning["snittpris"] * beholdning["antall"] * valutakurs
+        kostpris_nok = beholdning["snittpris"] * beholdning["antall"] * snittkurs
         gevinst_nok = verdi_nok - kostpris_nok
 
         # Kronebeløpet av siste døgns bevegelse, regnet fra gårsdagens verdi
@@ -160,6 +178,7 @@ def beregn_portefolje(beholdninger):
             {
                 "pris": pris,
                 "valuta": valuta,
+                "snittvaluta": snittvaluta,
                 "valutakurs": valutakurs,
                 "verdi_nok": verdi_nok,
                 "kostpris_nok": kostpris_nok,

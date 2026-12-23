@@ -48,6 +48,11 @@ function antallFormat(verdi) {
   return verdi.toLocaleString("nb-NO", { maximumFractionDigits: desimaler });
 }
 
+/* GBp og GBP er for like til å skilles i en tabell */
+function valutanavn(valuta) {
+  return valuta === "GBp" ? "pence" : valuta;
+}
+
 /* Retningen får både farge og en pil, slik at fargen aldri bærer meningen alene */
 function retningsklasse(verdi) {
   if (!verdi) return "";
@@ -332,16 +337,16 @@ function lagPostrad(post) {
   rad.appendChild(lagCelle(antallFormat(post.antall), "tall"));
 
   if (post.mangler_kurs) {
-    rad.appendChild(lagCelle(`${antallFormat(post.snittpris)} ${post.valuta}`, "tall"));
+    rad.appendChild(lagCelle(`${antallFormat(post.snittpris)} ${valutanavn(post.snittvaluta)}`, "tall"));
     const melding = lagCelle("ingen kurs", "tall mangler");
     melding.colSpan = 5;
     rad.appendChild(melding);
     return rad;
   }
 
-  const valutasuffiks = post.valuta === "NOK" ? "" : ` ${post.valuta}`;
-  rad.appendChild(lagCelle(`${antallFormat(post.snittpris)}${valutasuffiks}`, "tall"));
-  rad.appendChild(lagCelle(`${antallFormat(post.pris)}${valutasuffiks}`, "tall"));
+  const valutasuffiks = (valuta) => (valuta === "NOK" ? "" : ` ${valutanavn(valuta)}`);
+  rad.appendChild(lagCelle(`${antallFormat(post.snittpris)}${valutasuffiks(post.snittvaluta)}`, "tall"));
+  rad.appendChild(lagCelle(`${antallFormat(post.pris)}${valutasuffiks(post.valuta)}`, "tall"));
   rad.appendChild(lagCelle(kroneformat.format(post.verdi_nok), "tall"));
   rad.appendChild(lagCelle(`${post.andel_prosent.toFixed(1).replace(".", ",")} %`, "tall"));
 
