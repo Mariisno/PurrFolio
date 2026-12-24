@@ -29,9 +29,9 @@ No test suite or linter is configured.
 - `markeder.py` — all market data lives here, shared by both surfaces.
   - `hent_firi_kryptoer(onskede_symboler)` hits the public Firi REST endpoint `/v2/markets/tickers`, filters for the requested symbols priced in NOK, and computes a mid-price from bid/ask. Defaults to the six symbols the Discord bot tracks (`STANDARD_KRYPTO`).
   - `hent_yahoo_kurser(tickere)` reads last price, previous close and currency from yfinance, falling back to `history()` when `fast_info` is empty. One dead ticker never breaks the rest.
-  - `hent_valutakurser(valutaer)` fetches `<VALUTA>NOK=X` rates so non-NOK instruments can be converted.
+  - `hent_valutakurser(valutaer)` fetches `<VALUTA>NOK=X` rates so non-NOK instruments can be converted. Yahoo quotes some exchanges in hundredths (`GBp`, `ZAc`, `ILA`); `normaliser_valuta` keeps those codes and `kurs_til_nok` divides by 100. Never upper-case a currency code any other way.
 - `robot.py` — `kjor_robot()` fetches crypto, builds a Norwegian prompt, sends it to `gemini-2.5-flash` via `google.genai`, then POSTs the formatted result to `DISCORD_WEBHOOK`.
-- `portefolje.py` — reads and validates `portefolje.json` (`les_portefolje`), prices every holding and computes values, 24h change, gain/loss, per-type subtotals and allocation (`beregn_portefolje`). Holdings that cannot be priced are kept in the output with `mangler_kurs: true` and excluded from the totals, with a message in `advarsler`.
+- `portefolje.py` — reads and validates `portefolje.json` (`les_portefolje`), prices every holding and computes values, 24h change, gain/loss, per-type subtotals and allocation (`beregn_portefolje`). Holdings without a price or an FX rate are kept in the output with `mangler_kurs: true` and excluded from the totals, with a message in `advarsler`.
 - `dashbord.py` — a stdlib `ThreadingHTTPServer` bound to 127.0.0.1 that serves `web/` plus `GET /api/portefolje`. `Kursbuffer` caches the computed portfolio for 30 seconds and invalidates on `portefolje.json` mtime, so edits show up without a restart.
 - `web/` — the frontend: `index.html`, `stil.css`, `app.js`. Vanilla JS, no build step and no external requests; it polls `/api/portefolje` every 30 seconds and skips polling while the tab is hidden.
 

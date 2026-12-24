@@ -9,6 +9,25 @@ FIRI_API_URL = "https://api.firi.com"
 # Kryptovalutaene Discord-roboten overvåker som standard
 STANDARD_KRYPTO = {"BTC", "XRP", "LTC", "ETH", "SOL", "ADA"}
 
+# Yahoo oppgir noen børser i hundredeler av valutaen, og skiller dem bare med små bokstaver
+UNDERENHETER = {"GBp": "GBP", "ZAc": "ZAR", "ILA": "ILS"}
+
+
+def normaliser_valuta(valuta):
+    """Gir valutakoden med store bokstaver, men beholder underenheter som GBp (pence)."""
+    valuta = str(valuta or "").strip()
+    if valuta == "GBX":  # vanlig kortform for pence
+        return "GBp"
+    return valuta if valuta in UNDERENHETER else valuta.upper()
+
+
+def kurs_til_nok(valuta, valutakurser):
+    """Finner kursen til NOK for en valuta eller underenhet, eller None hvis den mangler."""
+    if valuta in UNDERENHETER:
+        hovedkurs = valutakurser.get(UNDERENHETER[valuta])
+        return hovedkurs / 100 if hovedkurs else None
+    return valutakurser.get(valuta)
+
 
 def hent_firi_kryptoer(onskede_symboler=None):
     """Henter kryptovalutaer fra Firi sin offisielle API.
@@ -79,6 +98,7 @@ def hent_yahoo_kurser(tickere):
 
     Returnerer {ticker: {pris, forrige_slutt, endring24h, valuta}}. Prisen er i
     instrumentets egen handelsvaluta — omregning til NOK skjer i portefolje.py.
+    Valutaen er tom når Yahoo ikke oppgir den.
     Tickere som feiler hoppes over, slik at én død ticker ikke velter resten.
     """
     tickere = [t for t in dict.fromkeys(tickere) if t]
@@ -101,7 +121,7 @@ def hent_yahoo_kurser(tickere):
             forrige_slutt = _les_hurtiginfo(
                 hurtiginfo, "previous_close", "previousClose", "regular_market_previous_close"
             )
-            valuta = _les_hurtiginfo(hurtiginfo, "currency") or "USD"
+            valuta = normaliser_valuta(_les_hurtiginfo(hurtiginfo, "currency"))
 
             # Faller tilbake på historikk hvis hurtiginfoen er tom
             if not pris:
@@ -125,7 +145,7 @@ def hent_yahoo_kurser(tickere):
                 "pris": pris,
                 "forrige_slutt": forrige_slutt,
                 "endring24h": endring24h,
-                "valuta": str(valuta).upper(),
+                "valuta": valuta,
             }
         except Exception as e:
             print(f"Feil ved henting av {ticker}: {e}")
@@ -137,8 +157,10 @@ def hent_valutakurser(valutaer):
     """Henter vekslingskurs til NOK for hver valuta, f.eks. {'USD': 10.42}.
 
     NOK er alltid 1.0. Øvrige valutaer hentes som Yahoo-paret <VALUTA>NOK=X.
+    For underenheter hentes hovedvalutaen, se kurs_til_nok().
     """
-    valutaer = {str(v).upper() for v in valutaer if v}
+    valutaer = {normaliser_valuta(v) for v in valutaer if v}
+    valutaer = {UNDERENHETER.get(v, v) for v in valutaer}
     kurser = {"NOK": 1.0}
 
     manglende = sorted(valutaer - {"NOK"})
