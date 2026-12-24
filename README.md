@@ -51,9 +51,9 @@ plukkes opp med én gang — du trenger ikke å starte serveren på nytt.
 | `kilde` | `firi` for krypto, `yahoo` for aksjer, ETF-er og fond |
 | `antall` | Hvor mange enheter du eier |
 | `snittpris` | Snittpris per enhet, i samme valuta som instrumentet handles i |
-| `valuta` | Valgfritt. Settes bare når instrumentet ikke handles i NOK (f.eks. `USD`) |
+| `valuta` | Valgfritt. Valutaen `snittpris` er oppgitt i (f.eks. `USD`). Britiske aksjer handles ofte i pence: skriv `GBp` for pence og `GBP` for pund. Uten feltet brukes valutaen fra Yahoo |
 
-Poster uten kurs blir stående i tabellen som «ingen kurs» og holdes utenfor
+Poster uten kurs eller vekslingskurs blir stående i tabellen som «ingen kurs» og holdes utenfor
 totalen, med en merknad øverst — én ticker som feiler velter ikke resten.
 
 ## Sånn regnes tallene
